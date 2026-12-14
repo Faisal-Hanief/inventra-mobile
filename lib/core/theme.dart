@@ -27,16 +27,16 @@ class AppColors {
 }
 
 ThemeData buildTheme() {
+  // Font dipasang lewat fontFamily (bukan GoogleFonts...TextTheme) agar tidak bentrok
+  // dengan versi TextTheme dari paket lain.
   final base = ThemeData(
     useMaterial3: true,
+    fontFamily: GoogleFonts.plusJakartaSans().fontFamily,
     colorScheme: ColorScheme.fromSeed(seedColor: AppColors.navy, primary: AppColors.navy),
     scaffoldBackgroundColor: AppColors.bg,
   );
   return base.copyWith(
-    textTheme: GoogleFonts.plusJakartaSansTextTheme(base.textTheme).apply(
-      bodyColor: AppColors.text,
-      displayColor: AppColors.text,
-    ),
+    textTheme: base.textTheme.apply(bodyColor: AppColors.text, displayColor: AppColors.text),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: const Color(0xFFF8FAFC),
