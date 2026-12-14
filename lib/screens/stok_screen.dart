@@ -123,18 +123,10 @@ class _StokScreenState extends State<StokScreen> {
                     for (final e in _filter.entries)
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(e.value),
-                          selected: _status == e.key,
-                          showCheckmark: false,
-                          selectedColor: Colors.white,
-                          backgroundColor: Colors.white.withValues(alpha: .12),
-                          side: BorderSide(color: Colors.white.withValues(alpha: .35)),
-                          labelStyle: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: _status == e.key ? AppColors.navy : Colors.white,
-                          ),
-                          onSelected: (_) {
+                        child: _ChipFilter(
+                          label: e.value,
+                          aktif: _status == e.key,
+                          onTap: () {
                             setState(() => _status = e.key);
                             _muat();
                           },
@@ -192,8 +184,8 @@ class _KartuBarang extends StatelessWidget {
       'menipis' => const Color(0xFFF59E0B),
       _ => const Color(0xFF22C55E),
     };
-    final jenis = (b['jenis'] ?? '') as String;
-    final inisial = jenis.isEmpty ? '?' : jenis.substring(0, jenis.length >= 2 ? 2 : 1).toUpperCase();
+    final kode = (b['kode_barang'] ?? '') as String;
+    final inisial = kode.length >= 2 ? kode.substring(0, 2) : '?';
 
     return KartuPutih(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -233,6 +225,31 @@ class _KartuBarang extends StatelessWidget {
           ]),
         ),
       ]),
+    );
+  }
+}
+
+/// Chip filter di atas header gradient (teks tetap terbaca saat tidak aktif).
+class _ChipFilter extends StatelessWidget {
+  const _ChipFilter({required this.label, required this.aktif, required this.onTap});
+  final String label;
+  final bool aktif;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: aktif ? Colors.white : Colors.white.withValues(alpha: .14),
+      shape: StadiumBorder(side: BorderSide(color: Colors.white.withValues(alpha: aktif ? 1 : .4))),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          child: Text(label,
+              style: TextStyle(fontWeight: FontWeight.w700, color: aktif ? AppColors.navy : Colors.white)),
+        ),
+      ),
     );
   }
 }
