@@ -1,0 +1,49 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import 'screens/akun_screen.dart';
+import 'screens/home_screen.dart';
+import 'screens/login_screen.dart';
+import 'screens/stok_screen.dart';
+import 'state/auth_provider.dart';
+import 'widgets/common.dart';
+import 'widgets/nav_shell.dart';
+
+GoRouter buatRouter(AuthProvider auth) {
+  return GoRouter(
+    initialLocation: '/beranda',
+    refreshListenable: auth,
+    redirect: (context, state) {
+      if (auth.memuat) return null;
+      final diLogin = state.matchedLocation == '/login';
+      if (!auth.masuk) return diLogin ? null : '/login';
+      if (diLogin) return '/beranda';
+      return null;
+    },
+    routes: [
+      GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
+      StatefulShellRoute.indexedStack(
+        builder: (_, _, shell) => NavShell(shell: shell),
+        branches: [
+          StatefulShellBranch(routes: [GoRoute(path: '/beranda', builder: (_, _) => const HomeScreen())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/stok', builder: (_, _) => const StokScreen())]),
+          StatefulShellBranch(
+              routes: [GoRoute(path: '/perjalanan', builder: (_, _) => const SegeraHadir(judul: 'Perjalanan'))]),
+          StatefulShellBranch(routes: [GoRoute(path: '/akun', builder: (_, _) => const AkunScreen())]),
+        ],
+      ),
+      // Layar di luar navigasi bawah
+      GoRoute(path: '/stok-perlu', builder: (_, _) => const StokScreen(awalFilter: 'perlu', denganKembali: true)),
+      GoRoute(path: '/scan', builder: (_, _) => const SegeraHadir(judul: 'Scan dokumen AI')),
+      GoRoute(path: '/barang-masuk', builder: (_, _) => const SegeraHadir(judul: 'Barang masuk')),
+    ],
+  );
+}
+
+/// Layar pembuka saat token sedang dicek.
+class LayarMemuat extends StatelessWidget {
+  const LayarMemuat({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Scaffold(body: Center(child: CircularProgressIndicator()));
+}
