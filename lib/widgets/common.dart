@@ -151,3 +151,100 @@ void tampilPesan(BuildContext context, String pesan, {bool error = false}) {
     behavior: SnackBarBehavior.floating,
   ));
 }
+
+/// Chip filter di atas header gradient (teks tetap terbaca saat tidak aktif).
+class ChipFilter extends StatelessWidget {
+  const ChipFilter({super.key, required this.label, required this.aktif, required this.onTap});
+  final String label;
+  final bool aktif;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: aktif ? Colors.white : Colors.white.withValues(alpha: .14),
+      shape: StadiumBorder(side: BorderSide(color: Colors.white.withValues(alpha: aktif ? 1 : .4))),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          child: Text(label,
+              style: TextStyle(fontWeight: FontWeight.w700, color: aktif ? AppColors.navy : Colors.white)),
+        ),
+      ),
+    );
+  }
+}
+
+/// Label status perjalanan: persiapan / berjalan / selesai.
+class StatusPerjalanan extends StatelessWidget {
+  const StatusPerjalanan(this.status, {super.key, this.diAtasGradient = false});
+  final String status;
+  final bool diAtasGradient;
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, fg, label) = switch (status) {
+      'persiapan' => (AppColors.menipisBg, AppColors.menipis, 'Persiapan'),
+      'berjalan' => (const Color(0xFFDBEAFE), AppColors.blue, 'Di jalan'),
+      _ => (AppColors.amanBg, AppColors.aman, 'Selesai'),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: diAtasGradient ? Colors.white : bg,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: fg)),
+    );
+  }
+}
+
+/// Judul kecil antar bagian.
+class JudulBagian extends StatelessWidget {
+  const JudulBagian(this.teks, {super.key, this.aksi});
+  final String teks;
+  final Widget? aksi;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 20, 4, 10),
+        child: Row(children: [
+          Expanded(child: Text(teks, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
+          ?aksi,
+        ]),
+      );
+}
+
+/// Kolom isian angka (boleh desimal, mis. 12,5 kg).
+class IsianAngka extends StatelessWidget {
+  const IsianAngka({super.key, required this.controller, required this.label, this.akhiran, this.autofocus = false});
+  final TextEditingController controller;
+  final String label;
+  final String? akhiran;
+  final bool autofocus;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+        controller: controller,
+        autofocus: autofocus,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(labelText: label, suffixText: akhiran),
+      );
+}
+
+/// "12,5" atau "12.5" -> 12.5 ; kosong -> 0
+double bacaAngka(String teks) => double.tryParse(teks.trim().replaceAll(',', '.')) ?? 0;
+
+/// Angka untuk isi awal kolom isian (tanpa pemisah ribuan): 1200 -> "1200", 12.5 -> "12,5"
+String angkaIsian(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toString().replaceAll('.', ',');
+
+/// Tanggal singkat: 14 Des 2026
+String tanggalSingkat(String? iso) {
+  if (iso == null) return '-';
+  final d = DateTime.tryParse(iso)?.toLocal();
+  if (d == null) return '-';
+  const bln = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  return '${d.day} ${bln[d.month - 1]} ${d.year}';
+}

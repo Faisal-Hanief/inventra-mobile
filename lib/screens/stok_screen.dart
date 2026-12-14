@@ -6,6 +6,7 @@ import '../core/api.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import 'scan_qr_screen.dart';
 
 /// Daftar stok dengan pencarian dan filter status.
 /// [awalFilter] dipakai saat dibuka dari notifikasi (filter "perlu").
@@ -112,7 +113,13 @@ class _StokScreenState extends State<StokScreen> {
                       fixedSize: const Size(52, 52),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                     ),
-                    onPressed: () => tampilPesan(context, 'Scan QR dibuat di tahap berikutnya'),
+                    onPressed: () async {
+                      final kode = await Navigator.of(context)
+                          .push<String>(MaterialPageRoute(builder: (_) => const ScanQrScreen()));
+                      if (kode == null) return;
+                      _cari.text = kode;
+                      _muat();
+                    },
                     icon: const Icon(Icons.qr_code_scanner_rounded, color: Colors.white),
                   ),
                 ]),
@@ -123,7 +130,7 @@ class _StokScreenState extends State<StokScreen> {
                     for (final e in _filter.entries)
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
-                        child: _ChipFilter(
+                        child: ChipFilter(
                           label: e.value,
                           aktif: _status == e.key,
                           onTap: () {
@@ -229,27 +236,3 @@ class _KartuBarang extends StatelessWidget {
   }
 }
 
-/// Chip filter di atas header gradient (teks tetap terbaca saat tidak aktif).
-class _ChipFilter extends StatelessWidget {
-  const _ChipFilter({required this.label, required this.aktif, required this.onTap});
-  final String label;
-  final bool aktif;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: aktif ? Colors.white : Colors.white.withValues(alpha: .14),
-      shape: StadiumBorder(side: BorderSide(color: Colors.white.withValues(alpha: aktif ? 1 : .4))),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-          child: Text(label,
-              style: TextStyle(fontWeight: FontWeight.w700, color: aktif ? AppColors.navy : Colors.white)),
-        ),
-      ),
-    );
-  }
-}
