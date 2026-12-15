@@ -80,7 +80,7 @@ class _PerjalananScreenState extends State<PerjalananScreen> {
             ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 24),
               leading: _BadgeRute(r['kode'] as String),
-              title: Text('Rute ${r['kode']} · ${r['nama']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+              title: Text(namaRute(r), style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text('${r['customer_count'] ?? 0} toko'),
               onTap: () => Navigator.pop(ctx, r),
             ),
@@ -200,7 +200,7 @@ class _KartuPerjalanan extends StatelessWidget {
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Rute ${rute['kode']} · ${rute['nama']}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                Text(namaRute(rute), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
                 const SizedBox(height: 4),
                 Text(tanggal, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
                 const SizedBox(height: 2),

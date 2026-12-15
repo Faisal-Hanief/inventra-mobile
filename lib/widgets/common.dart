@@ -248,3 +248,10 @@ String tanggalSingkat(String? iso) {
   const bln = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
   return '${d.day} ${bln[d.month - 1]} ${d.year}';
 }
+
+/// "Rute A" atau "Rute A · Way Halim" (nama tidak diulang jika sama dengan kode).
+String namaRute(Map<String, dynamic> rute) {
+  final kode = 'Rute ${rute['kode']}';
+  final nama = (rute['nama'] as String?)?.trim() ?? '';
+  return nama.isEmpty || nama.toLowerCase() == kode.toLowerCase() ? kode : '$kode · $nama';
+}

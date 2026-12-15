@@ -1,0 +1,435 @@
+import 'dart:io' show File;
+
+import 'package:dio/dio.dart' show FormData, MultipartFile;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
+import 'package:image_picker/image_picker.dart';
+
+import '../../core/api.dart';
+import '../../core/format.dart';
+import '../../core/theme.dart';
+import '../../widgets/common.dart';
+import '../../widgets/pilih_barang.dart';
+
+/// Catat barang masuk dari distributor: jumlah di surat jalan vs jumlah diterima,
+/// plus foto dokumentasi (surat jalan, tanda terima ekspedisi, barang).
+class BarangMasukScreen extends StatefulWidget {
+  const BarangMasukScreen({super.key});
+
+  @override
+  State<BarangMasukScreen> createState() => _BarangMasukScreenState();
+}
+
+class _Item {
+  _Item(this.b)
+      : dokumen = TextEditingController(),
+        diterima = TextEditingController();
+  final Map<String, dynamic> b;
+  final TextEditingController dokumen;
+  final TextEditingController diterima;
+  bool diterimaDiubah = false;
+
+  double get selisih => bacaAngka(dokumen.text) - bacaAngka(diterima.text);
+
+  void dispose() {
+    dokumen.dispose();
+    diterima.dispose();
+  }
+}
+
+class _Foto {
+  _Foto(this.file, this.jenis);
+  final XFile file;
+  String jenis;
+}
+
+const _jenisFoto = {
+  'surat_jalan': 'Surat jalan',
+  'tanda_terima_ekspedisi': 'Tanda terima',
+  'barang': 'Barang',
+  'lainnya': 'Lainnya',
+};
+
+class _BarangMasukScreenState extends State<BarangMasukScreen> {
+  List<Map<String, dynamic>> _distributor = [];
+  int? _distributorId;
+  DateTime _tanggal = DateTime.now();
+  final _noDokumen = TextEditingController();
+  final _asal = TextEditingController();
+  final _ekspedisi = TextEditingController();
+  final _pengantar = TextEditingController();
+  final _noKendaraan = TextEditingController();
+  final _coli = TextEditingController();
+  final _catatan = TextEditingController();
+  final List<_Item> _item = [];
+  final List<_Foto> _foto = [];
+  bool _menyimpan = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _muatDistributor();
+  }
+
+  @override
+  void dispose() {
+    for (final c in [_noDokumen, _asal, _ekspedisi, _pengantar, _noKendaraan, _coli, _catatan]) {
+      c.dispose();
+    }
+    for (final i in _item) {
+      i.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _muatDistributor() async {
+    try {
+      final data = await Api.instance.get('/distributor') as List;
+      if (mounted) setState(() => _distributor = data.cast<Map<String, dynamic>>());
+    } on ApiException catch (e) {
+      if (mounted) tampilPesan(context, e.message, error: true);
+    }
+  }
+
+  Future<void> _distributorBaru() async {
+    final nama = TextEditingController();
+    final kota = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Distributor baru'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: nama, autofocus: true, decoration: const InputDecoration(labelText: 'Nama distributor')),
+          const SizedBox(height: 12),
+          TextField(controller: kota, decoration: const InputDecoration(labelText: 'Kota (opsional)')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Simpan')),
+        ],
+      ),
+    );
+    if (ok != true || nama.text.trim().isEmpty) return;
+    try {
+      final d = await Api.instance.post('/distributor', data: {
+        'nama': nama.text.trim(),
+        if (kota.text.trim().isNotEmpty) 'kota': kota.text.trim(),
+      }) as Map<String, dynamic>;
+      await _muatDistributor();
+      if (!mounted) return;
+      setState(() {
+        _distributorId = d['id'] as int;
+        if (d['kota'] != null && _asal.text.isEmpty) _asal.text = d['kota'] as String;
+      });
+    } on ApiException catch (e) {
+      if (mounted) tampilPesan(context, e.message, error: true);
+    }
+  }
+
+  Future<void> _pilihTanggal() async {
+    final t = await showDatePicker(
+      context: context,
+      initialDate: _tanggal,
+      firstDate: DateTime.now().subtract(const Duration(days: 60)),
+      lastDate: DateTime.now(),
+    );
+    if (t != null) setState(() => _tanggal = t);
+  }
+
+  Future<void> _tambahBarang() async {
+    final b = await pilihBarang(context, sembunyikan: _item.map((i) => i.b['id'] as int).toSet());
+    if (b == null) return;
+    final item = _Item(b);
+    // Jumlah diterima mengikuti jumlah dokumen, kecuali petugas mengubahnya sendiri
+    item.dokumen.addListener(() {
+      if (!item.diterimaDiubah) item.diterima.text = item.dokumen.text;
+    });
+    setState(() => _item.add(item));
+  }
+
+  Future<void> _ambilFoto(ImageSource sumber) async {
+    if (_foto.length >= 6) {
+      tampilPesan(context, 'Maksimal 6 foto.');
+      return;
+    }
+    try {
+      final f = await ImagePicker().pickImage(source: sumber, maxWidth: 1600, imageQuality: 70);
+      if (f == null) return;
+      setState(() => _foto.add(_Foto(f, _foto.isEmpty ? 'surat_jalan' : 'barang')));
+    } on PlatformException {
+      if (mounted) {
+        tampilPesan(context, 'Kamera belum diizinkan. Buka Scan QR sekali lalu izinkan kamera, atau pilih dari galeri.',
+            error: true);
+      }
+    }
+  }
+
+  String? _cek() {
+    if (_item.isEmpty) return 'Tambahkan minimal satu barang.';
+    for (final i in _item) {
+      if (i.dokumen.text.trim().isEmpty || i.diterima.text.trim().isEmpty) {
+        return 'Isi jumlah ${i.b['nama']}.';
+      }
+    }
+    return null;
+  }
+
+  Future<void> _simpan() async {
+    final salah = _cek();
+    if (salah != null) {
+      tampilPesan(context, salah, error: true);
+      return;
+    }
+    setState(() => _menyimpan = true);
+    try {
+      final fd = FormData();
+      void isi(String k, String? v) {
+        if (v != null && v.trim().isNotEmpty) fd.fields.add(MapEntry(k, v.trim()));
+      }
+
+      isi('tanggal_terima', _tanggal.toIso8601String().substring(0, 10));
+      isi('distributor_id', _distributorId?.toString());
+      isi('no_dokumen', _noDokumen.text);
+      isi('asal_pengiriman', _asal.text);
+      isi('nama_ekspedisi', _ekspedisi.text);
+      isi('nama_pengantar', _pengantar.text);
+      isi('no_kendaraan', _noKendaraan.text);
+      isi('jumlah_coli', _coli.text);
+      isi('catatan', _catatan.text);
+      for (var n = 0; n < _item.length; n++) {
+        final i = _item[n];
+        isi('items[$n][barang_id]', '${i.b['id']}');
+        isi('items[$n][jumlah_dokumen]', '${bacaAngka(i.dokumen.text)}');
+        isi('items[$n][jumlah_diterima]', '${bacaAngka(i.diterima.text)}');
+      }
+      for (var n = 0; n < _foto.length; n++) {
+        fd.files.add(MapEntry('foto[$n]', await MultipartFile.fromFile(_foto[n].file.path, filename: _foto[n].file.name)));
+        isi('foto_jenis[$n]', _foto[n].jenis);
+      }
+
+      await Api.instance.post('/barang-masuk', data: fd);
+      if (!mounted) return;
+      final adaSelisih = _item.any((i) => i.selisih.abs() > 0.001);
+      tampilPesan(context, adaSelisih ? 'Barang masuk dicatat. Ada selisih dengan surat jalan.' : 'Barang masuk dicatat. Stok bertambah.');
+      Navigator.of(context).pop(true);
+    } on ApiException catch (e) {
+      final rinci = e.errors?.values.expand((v) => v is List ? v : [v]).join('\n');
+      if (mounted) tampilPesan(context, rinci?.isNotEmpty == true ? rinci! : e.message, error: true);
+    } finally {
+      if (mounted) setState(() => _menyimpan = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selisih = _item.where((i) => i.selisih.abs() > 0.001).length;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Barang masuk')),
+      body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 140), children: [
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+          onPressed: () => tampilPesan(context, 'Scan surat jalan AI dibuat di tahap berikutnya'),
+          icon: const Icon(Icons.document_scanner_outlined),
+          label: const Text('Scan surat jalan (isi otomatis)'),
+        ),
+        const JudulBagian('Dokumen'),
+        Row(children: [
+          Expanded(
+            child: DropdownButtonFormField<int?>(
+              initialValue: _distributorId,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Distributor'),
+              items: [
+                const DropdownMenuItem<int?>(value: null, child: Text('Pilih distributor')),
+                for (final d in _distributor)
+                  DropdownMenuItem<int?>(value: d['id'] as int, child: Text(d['nama'] as String, overflow: TextOverflow.ellipsis)),
+              ],
+              onChanged: (v) => setState(() {
+                _distributorId = v;
+                for (final d in _distributor) {
+                  if (d['id'] == v && d['kota'] != null && _asal.text.isEmpty) _asal.text = d['kota'] as String;
+                }
+              }),
+            ),
+          ),
+          const SizedBox(width: 8),
+          IconButton.filledTonal(tooltip: 'Distributor baru', onPressed: _distributorBaru, icon: const Icon(Icons.add_rounded)),
+        ]),
+        const SizedBox(height: 12),
+        Row(children: [
+          Expanded(child: TextField(controller: _noDokumen, decoration: const InputDecoration(labelText: 'No. surat jalan'))),
+          const SizedBox(width: 10),
+          Expanded(
+            child: InkWell(
+              onTap: _pilihTanggal,
+              child: InputDecorator(
+                decoration: const InputDecoration(labelText: 'Tanggal terima', suffixIcon: Icon(Icons.event_rounded)),
+                child: Text(tanggalSingkat(_tanggal.toIso8601String())),
+              ),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 12),
+        TextField(controller: _asal, decoration: const InputDecoration(labelText: 'Asal pengiriman (kota)')),
+        const SizedBox(height: 4),
+        Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+            title: const Text('Info pengantar & ekspedisi', style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: const Text('Opsional', style: TextStyle(color: AppColors.muted)),
+            childrenPadding: const EdgeInsets.only(bottom: 8),
+            children: [
+              TextField(controller: _ekspedisi, decoration: const InputDecoration(labelText: 'Nama ekspedisi')),
+              const SizedBox(height: 12),
+              TextField(controller: _pengantar, decoration: const InputDecoration(labelText: 'Nama pengantar / sopir')),
+              const SizedBox(height: 12),
+              Row(children: [
+                Expanded(child: TextField(controller: _noKendaraan, decoration: const InputDecoration(labelText: 'No. kendaraan'))),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    controller: _coli,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Jumlah coli'),
+                  ),
+                ),
+              ]),
+            ],
+          ),
+        ),
+        JudulBagian(
+          'Barang diterima',
+          aksi: TextButton.icon(onPressed: _tambahBarang, icon: const Icon(Icons.add_rounded), label: const Text('Tambah')),
+        ),
+        if (_item.isEmpty)
+          const KartuPutih(
+            child: Text('Belum ada barang. Tekan "Tambah", lalu cari atau scan QR barang.',
+                style: TextStyle(color: AppColors.muted)),
+          ),
+        for (final i in _item)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: KartuPutih(
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(i.b['nama'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      Text('${i.b['kode_barang']} · stok ${angka(toDouble(i.b['stok']))} ${i.b['satuan'] ?? ''}',
+                          style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+                    ]),
+                  ),
+                  if (i.selisih.abs() > 0.001)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(color: AppColors.menipisBg, borderRadius: BorderRadius.circular(999)),
+                      child: Text('Selisih ${angka(i.selisih)}',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.menipis)),
+                    ),
+                  IconButton(
+                    onPressed: () => setState(() {
+                      _item.remove(i);
+                      i.dispose();
+                    }),
+                    icon: const Icon(Icons.close_rounded, color: AppColors.muted),
+                  ),
+                ]),
+                const SizedBox(height: 10),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Row(children: [
+                    Expanded(
+                      child: TextField(
+                        controller: i.dokumen,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        onChanged: (_) => setState(() {}),
+                        decoration: InputDecoration(labelText: 'Di surat jalan', suffixText: i.b['satuan'] as String?, isDense: true),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: i.diterima,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        onChanged: (_) => setState(() => i.diterimaDiubah = true),
+                        decoration: InputDecoration(labelText: 'Diterima', suffixText: i.b['satuan'] as String?, isDense: true),
+                      ),
+                    ),
+                  ]),
+                ),
+              ]),
+            ),
+          ),
+        JudulBagian(
+          'Foto dokumentasi',
+          aksi: Text('${_foto.length}/6', style: const TextStyle(color: AppColors.muted)),
+        ),
+        Row(children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: () => _ambilFoto(ImageSource.camera),
+              icon: const Icon(Icons.photo_camera_outlined),
+              label: const Text('Kamera'),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: () => _ambilFoto(ImageSource.gallery),
+              icon: const Icon(Icons.photo_library_outlined),
+              label: const Text('Galeri'),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 10),
+        for (final f in _foto)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: KartuPutih(
+              padding: const EdgeInsets.all(10),
+              child: Row(children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.file(File(f.file.path), width: 64, height: 64, fit: BoxFit.cover),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Wrap(spacing: 6, runSpacing: 6, children: [
+                    for (final e in _jenisFoto.entries)
+                      ChoiceChip(
+                        label: Text(e.value, style: const TextStyle(fontSize: 12)),
+                        selected: f.jenis == e.key,
+                        visualDensity: VisualDensity.compact,
+                        onSelected: (_) => setState(() => f.jenis = e.key),
+                      ),
+                  ]),
+                ),
+                IconButton(
+                  onPressed: () => setState(() => _foto.remove(f)),
+                  icon: const Icon(Icons.delete_outline_rounded, color: AppColors.habis),
+                ),
+              ]),
+            ),
+          ),
+        const JudulBagian('Catatan'),
+        TextField(controller: _catatan, maxLines: 2, decoration: const InputDecoration(hintText: 'Opsional, mis. kemasan sobek 2')),
+      ]),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (selisih > 0)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text('$selisih barang berbeda dengan surat jalan',
+                    style: const TextStyle(color: AppColors.menipis, fontWeight: FontWeight.w600)),
+              ),
+            TombolGradient(label: 'Simpan barang masuk', icon: Icons.check_rounded, memuat: _menyimpan, onPressed: _simpan),
+          ]),
+        ),
+      ),
+    );
+  }
+}

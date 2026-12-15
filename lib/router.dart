@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'screens/akun_screen.dart';
+import 'screens/barang_masuk/barang_masuk_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
+import 'screens/perjalanan/catat_penjualan_screen.dart';
 import 'screens/perjalanan/catat_sisa_screen.dart';
 import 'screens/perjalanan/detail_perjalanan_screen.dart';
 import 'screens/perjalanan/form_muatan_screen.dart';
@@ -41,8 +43,14 @@ GoRouter buatRouter(AuthProvider auth) {
       GoRoute(path: '/pj/:id', builder: (_, s) => DetailPerjalananScreen(id: int.parse(s.pathParameters['id']!))),
       GoRoute(path: '/pj/:id/muatan', builder: (_, s) => FormMuatanScreen(id: int.parse(s.pathParameters['id']!))),
       GoRoute(path: '/pj/:id/sisa', builder: (_, s) => CatatSisaScreen(id: int.parse(s.pathParameters['id']!))),
-      GoRoute(path: '/pj/:id/penjualan', builder: (_, _) => const SegeraHadir(judul: 'Catat penjualan')),
-      GoRoute(path: '/barang-masuk', builder: (_, _) => const SegeraHadir(judul: 'Barang masuk')),
+      GoRoute(
+        path: '/pj/:id/penjualan',
+        builder: (_, s) => CatatPenjualanScreen(
+          id: int.parse(s.pathParameters['id']!),
+          tokoId: int.tryParse(s.uri.queryParameters['toko'] ?? ''),
+        ),
+      ),
+      GoRoute(path: '/barang-masuk', builder: (_, _) => const BarangMasukScreen()),
     ],
   );
 }

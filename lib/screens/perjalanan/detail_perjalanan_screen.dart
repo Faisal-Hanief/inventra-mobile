@@ -108,7 +108,7 @@ class _DetailPerjalananScreenState extends State<DetailPerjalananScreen> {
                 StatusPerjalanan(status, diAtasGradient: true),
               ]),
               const SizedBox(height: 14),
-              Text('Rute ${rute['kode']} · ${rute['nama']}',
+              Text(namaRute(rute),
                   style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
               const SizedBox(height: 4),
               Text(
@@ -164,6 +164,9 @@ class _DetailPerjalananScreenState extends State<DetailPerjalananScreen> {
                     for (var i = 0; i < toko.length; i++) ...[
                       if (i > 0) const Divider(height: 1, indent: 18, endIndent: 18),
                       ListTile(
+                        onTap: status == 'berjalan' && user.isPemilik && toko[i]['sudah_dicatat'] != true
+                            ? () => _ke('penjualan?toko=${toko[i]['id']}')
+                            : null,
                         leading: CircleAvatar(
                           backgroundColor: toko[i]['sudah_dicatat'] == true ? AppColors.amanBg : AppColors.bg,
                           foregroundColor: toko[i]['sudah_dicatat'] == true ? AppColors.aman : AppColors.navy,
@@ -175,7 +178,9 @@ class _DetailPerjalananScreenState extends State<DetailPerjalananScreen> {
                         subtitle: Text((toko[i]['daerah'] as String?) ?? '-'),
                         trailing: toko[i]['sudah_dicatat'] == true
                             ? const Text('Sudah', style: TextStyle(color: AppColors.aman, fontWeight: FontWeight.w700))
-                            : null,
+                            : status == 'berjalan' && user.isPemilik
+                                ? const Icon(Icons.chevron_right_rounded, color: AppColors.muted)
+                                : null,
                       ),
                     ],
                   ]),
