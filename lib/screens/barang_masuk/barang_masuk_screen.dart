@@ -4,10 +4,12 @@ import 'package:dio/dio.dart' show FormData, MultipartFile;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/api.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
+import '../../state/auth_provider.dart';
 import '../../widgets/common.dart';
 import '../../widgets/pilih_barang.dart';
 
@@ -59,7 +61,8 @@ class _BarangMasukScreenState extends State<BarangMasukScreen> {
   final _ekspedisi = TextEditingController();
   final _pengantar = TextEditingController();
   final _noKendaraan = TextEditingController();
-  final _coli = TextEditingController();
+  final _noTandaTerima = TextEditingController();
+  late final _penerima = TextEditingController(text: context.read<AuthProvider>().user?.name ?? '');
   final _catatan = TextEditingController();
   final List<_Item> _item = [];
   final List<_Foto> _foto = [];
@@ -73,7 +76,7 @@ class _BarangMasukScreenState extends State<BarangMasukScreen> {
 
   @override
   void dispose() {
-    for (final c in [_noDokumen, _asal, _ekspedisi, _pengantar, _noKendaraan, _coli, _catatan]) {
+    for (final c in [_noDokumen, _asal, _ekspedisi, _pengantar, _noKendaraan, _noTandaTerima, _penerima, _catatan]) {
       c.dispose();
     }
     for (final i in _item) {
@@ -165,6 +168,8 @@ class _BarangMasukScreenState extends State<BarangMasukScreen> {
   }
 
   String? _cek() {
+    if (_pengantar.text.trim().isEmpty) return 'Isi nama pengantar / sopir.';
+    if (_penerima.text.trim().isEmpty) return 'Isi nama penerima barang.';
     if (_item.isEmpty) return 'Tambahkan minimal satu barang.';
     for (final i in _item) {
       if (i.dokumen.text.trim().isEmpty || i.diterima.text.trim().isEmpty) {
@@ -194,7 +199,8 @@ class _BarangMasukScreenState extends State<BarangMasukScreen> {
       isi('nama_ekspedisi', _ekspedisi.text);
       isi('nama_pengantar', _pengantar.text);
       isi('no_kendaraan', _noKendaraan.text);
-      isi('jumlah_coli', _coli.text);
+      isi('no_tanda_terima', _noTandaTerima.text);
+      isi('nama_penerima', _penerima.text);
       isi('catatan', _catatan.text);
       for (var n = 0; n < _item.length; n++) {
         final i = _item[n];
@@ -207,10 +213,11 @@ class _BarangMasukScreenState extends State<BarangMasukScreen> {
         isi('foto_jenis[$n]', _foto[n].jenis);
       }
 
-      await Api.instance.post('/barang-masuk', data: fd);
+      final hasil = await Api.instance.post('/barang-masuk', data: fd) as Map<String, dynamic>;
       if (!mounted) return;
       final adaSelisih = _item.any((i) => i.selisih.abs() > 0.001);
-      tampilPesan(context, adaSelisih ? 'Barang masuk dicatat. Ada selisih dengan surat jalan.' : 'Barang masuk dicatat. Stok bertambah.');
+      tampilPesan(context,
+          '${hasil['no_masuk']} tersimpan. ${adaSelisih ? 'Ada selisih dengan surat jalan.' : 'Stok bertambah.'}');
       Navigator.of(context).pop(true);
     } on ApiException catch (e) {
       final rinci = e.errors?.values.expand((v) => v is List ? v : [v]).join('\n');
@@ -233,6 +240,19 @@ class _BarangMasukScreenState extends State<BarangMasukScreen> {
           label: const Text('Scan surat jalan (isi otomatis)'),
         ),
         const JudulBagian('Dokumen'),
+        Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: const Color(0xFFDBEAFE), borderRadius: BorderRadius.circular(14)),
+          child: const Row(children: [
+            Icon(Icons.tag_rounded, color: AppColors.blue, size: 20),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text('Nomor barang masuk dibuat otomatis saat disimpan (mis. BM-20261216-001).',
+                  style: TextStyle(color: AppColors.navy, fontSize: 13)),
+            ),
+          ]),
+        ),
         Row(children: [
           Expanded(
             child: DropdownButtonFormField<int?>(
@@ -256,8 +276,13 @@ class _BarangMasukScreenState extends State<BarangMasukScreen> {
           IconButton.filledTonal(tooltip: 'Distributor baru', onPressed: _distributorBaru, icon: const Icon(Icons.add_rounded)),
         ]),
         const SizedBox(height: 12),
-        Row(children: [
-          Expanded(child: TextField(controller: _noDokumen, decoration: const InputDecoration(labelText: 'No. surat jalan'))),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            child: TextField(
+              controller: _noDokumen,
+              decoration: const InputDecoration(labelText: 'No. surat jalan', helperText: 'Tertulis di dokumen distributor'),
+            ),
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: InkWell(
@@ -272,28 +297,28 @@ class _BarangMasukScreenState extends State<BarangMasukScreen> {
         const SizedBox(height: 12),
         TextField(controller: _asal, decoration: const InputDecoration(labelText: 'Asal pengiriman (kota)')),
         const SizedBox(height: 4),
+        const JudulBagian('Pengantar & penerima'),
+        TextField(controller: _pengantar, decoration: const InputDecoration(labelText: 'Nama pengantar / sopir *')),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _penerima,
+          decoration: const InputDecoration(labelText: 'Nama penerima di gudang *', prefixIcon: Icon(Icons.person_outline_rounded)),
+        ),
+        const SizedBox(height: 4),
         Theme(
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
             tilePadding: const EdgeInsets.symmetric(horizontal: 4),
-            title: const Text('Info pengantar & ekspedisi', style: TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: const Text('Opsional', style: TextStyle(color: AppColors.muted)),
+            title: const Text('Dikirim lewat ekspedisi?', style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: const Text('Isi jika barang dikirim jasa ekspedisi', style: TextStyle(color: AppColors.muted)),
             childrenPadding: const EdgeInsets.only(bottom: 8),
             children: [
               TextField(controller: _ekspedisi, decoration: const InputDecoration(labelText: 'Nama ekspedisi')),
               const SizedBox(height: 12),
-              TextField(controller: _pengantar, decoration: const InputDecoration(labelText: 'Nama pengantar / sopir')),
-              const SizedBox(height: 12),
               Row(children: [
-                Expanded(child: TextField(controller: _noKendaraan, decoration: const InputDecoration(labelText: 'No. kendaraan'))),
+                Expanded(child: TextField(controller: _noTandaTerima, decoration: const InputDecoration(labelText: 'No. tanda terima'))),
                 const SizedBox(width: 10),
-                Expanded(
-                  child: TextField(
-                    controller: _coli,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Jumlah coli'),
-                  ),
-                ),
+                Expanded(child: TextField(controller: _noKendaraan, decoration: const InputDecoration(labelText: 'No. kendaraan'))),
               ]),
             ],
           ),

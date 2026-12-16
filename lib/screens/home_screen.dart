@@ -403,9 +403,9 @@ class _BerandaGudang extends StatelessWidget {
           for (final m in masuk)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const CircleAvatar(backgroundColor: Color(0xFFE0F2FE), child: Text('SJ', style: TextStyle(color: Color(0xFF0369A1), fontWeight: FontWeight.w800))),
+              leading: const CircleAvatar(backgroundColor: Color(0xFFE0F2FE), child: Icon(Icons.download_rounded, color: Color(0xFF0369A1))),
               title: Text(m['distributor']?['nama'] ?? 'Tanpa distributor', style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text('${m['no_dokumen'] ?? '-'} · ${m['detail_count']} barang'),
+              subtitle: Text('${m['no_masuk'] ?? '-'} · ${m['detail_count']} barang'),
               trailing: StatusPillSelisih(adaSelisih: m['ada_selisih'] == true || m['ada_selisih'] == 1),
             ),
         ]),
@@ -464,7 +464,15 @@ class _AksiCepat extends StatelessWidget {
           Expanded(
             child: InkWell(
               borderRadius: BorderRadius.circular(18),
-              onTap: () => rute == '/perjalanan' ? context.go(rute) : context.push(rute),
+              onTap: () async {
+                if (rute == '/perjalanan') {
+                  context.go(rute);
+                  return;
+                }
+                final beranda = context.findAncestorStateOfType<_HomeScreenState>();
+                await context.push(rute);
+                beranda?._muat(); // segarkan data setelah kembali
+              },
               child: Column(children: [
                 Container(
                   width: 58,
