@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../core/api.dart';
 import '../core/format.dart';
@@ -40,6 +41,11 @@ class _StokScreenState extends State<StokScreen> {
     _jeda?.cancel();
     _cari.dispose();
     super.dispose();
+  }
+
+  Future<void> _buka(int id) async {
+    await context.push('/barang/$id');
+    _muat(); // stok bisa berubah setelah penyesuaian
   }
 
   Future<void> _muat() async {
@@ -117,8 +123,12 @@ class _StokScreenState extends State<StokScreen> {
                       final kode = await Navigator.of(context)
                           .push<String>(MaterialPageRoute(builder: (_) => const ScanQrScreen()));
                       if (kode == null) return;
-                      _cari.text = kode;
-                      _muat();
+                      try {
+                        final b = await Api.instance.get('/barang/kode/${Uri.encodeComponent(kode)}') as Map<String, dynamic>;
+                        await _buka(b['id'] as int);
+                      } on ApiException catch (e) {
+                        if (context.mounted) tampilPesan(context, e.message, error: true);
+                      }
                     },
                     icon: const Icon(Icons.qr_code_scanner_rounded, color: Colors.white),
                   ),
@@ -158,7 +168,7 @@ class _StokScreenState extends State<StokScreen> {
               sliver: SliverList.separated(
                 itemCount: _barang.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 10),
-                itemBuilder: (_, i) => _KartuBarang(_barang[i]),
+                itemBuilder: (_, i) => _KartuBarang(_barang[i], onTap: () => _buka(_barang[i]['id'] as int)),
               ),
             ),
         ]),
@@ -168,8 +178,9 @@ class _StokScreenState extends State<StokScreen> {
 }
 
 class _KartuBarang extends StatelessWidget {
-  const _KartuBarang(this.b);
+  const _KartuBarang(this.b, {required this.onTap});
   final Map<String, dynamic> b;
+  final VoidCallback onTap;
 
   static const _warnaJenis = [
     (Color(0xFFDBEAFE), Color(0xFF1E40AF)),
@@ -194,7 +205,10 @@ class _KartuBarang extends StatelessWidget {
     final kode = (b['kode_barang'] ?? '') as String;
     final inisial = kode.length >= 2 ? kode.substring(0, 2) : '?';
 
-    return KartuPutih(
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: KartuPutih(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(children: [
         Container(
@@ -232,7 +246,7 @@ class _KartuBarang extends StatelessWidget {
           ]),
         ),
       ]),
+      ),
     );
   }
 }
-

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import 'screens/akun_screen.dart';
 import 'screens/barang_masuk/barang_masuk_screen.dart';
+import 'screens/detail_barang_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/perjalanan/catat_penjualan_screen.dart';
@@ -50,6 +51,7 @@ GoRouter buatRouter(AuthProvider auth) {
           tokoId: int.tryParse(s.uri.queryParameters['toko'] ?? ''),
         ),
       ),
+      GoRoute(path: '/barang/:id', builder: (_, s) => DetailBarangScreen(id: int.parse(s.pathParameters['id']!))),
       GoRoute(path: '/barang-masuk', builder: (_, _) => const BarangMasukScreen()),
     ],
   );
