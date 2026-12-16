@@ -280,7 +280,7 @@ class _BarangMasukScreenState extends State<BarangMasukScreen> {
           Expanded(
             child: TextField(
               controller: _noDokumen,
-              decoration: const InputDecoration(labelText: 'No. surat jalan', helperText: 'Tertulis di dokumen distributor'),
+              decoration: const InputDecoration(labelText: 'No. surat jalan', helperText: 'Dari distributor'),
             ),
           ),
           const SizedBox(width: 10),
