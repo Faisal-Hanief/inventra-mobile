@@ -7,6 +7,7 @@ import '../core/api.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import '../widgets/nav_shell.dart';
 import 'scan_qr_screen.dart';
 
 /// Daftar stok dengan pencarian dan filter status.
@@ -33,11 +34,13 @@ class _StokScreenState extends State<StokScreen> {
   @override
   void initState() {
     super.initState();
+    sinyalTab.addListener(_tabDibuka);
     _muat();
   }
 
   @override
   void dispose() {
+    sinyalTab.removeListener(_tabDibuka);
     _jeda?.cancel();
     _cari.dispose();
     super.dispose();
@@ -73,6 +76,10 @@ class _StokScreenState extends State<StokScreen> {
   void _ketik(String _) {
     _jeda?.cancel();
     _jeda = Timer(const Duration(milliseconds: 400), _muat);
+  }
+
+  void _tabDibuka() {
+    if (sinyalTab.index == 1 && mounted) _muat();
   }
 
   @override

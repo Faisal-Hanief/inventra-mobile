@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/api.dart';
 import '../../core/theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/nav_shell.dart';
 
 /// Daftar perjalanan per rute (persiapan, di jalan, selesai) + tombol buat perjalanan baru.
 class PerjalananScreen extends StatefulWidget {
@@ -23,6 +24,7 @@ class _PerjalananScreenState extends State<PerjalananScreen> {
   @override
   void initState() {
     super.initState();
+    sinyalTab.addListener(_tabDibuka);
     _muat();
   }
 
@@ -99,6 +101,16 @@ class _PerjalananScreenState extends State<PerjalananScreen> {
     } on ApiException catch (e) {
       if (mounted) tampilPesan(context, e.message, error: true);
     }
+  }
+
+  void _tabDibuka() {
+    if (sinyalTab.index == 2 && mounted) _muat();
+  }
+
+  @override
+  void dispose() {
+    sinyalTab.removeListener(_tabDibuka);
+    super.dispose();
   }
 
   @override

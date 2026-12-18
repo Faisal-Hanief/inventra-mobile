@@ -7,6 +7,7 @@ import '../core/format.dart';
 import '../core/theme.dart';
 import '../state/auth_provider.dart';
 import '../widgets/common.dart';
+import '../widgets/nav_shell.dart';
 import '../widgets/logo.dart';
 
 /// Beranda: isi berbeda untuk Pemilik dan Petugas Gudang.
@@ -25,6 +26,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    sinyalTab.addListener(_tabDibuka);
     _muat();
   }
 
@@ -40,6 +42,16 @@ class _HomeScreenState extends State<HomeScreen> {
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     }
+  }
+
+  void _tabDibuka() {
+    if (sinyalTab.index == 0 && mounted) _muat();
+  }
+
+  @override
+  void dispose() {
+    sinyalTab.removeListener(_tabDibuka);
+    super.dispose();
   }
 
   @override
@@ -103,7 +115,11 @@ class _Header extends StatelessWidget {
           child: IconButton.filledTonal(
             tooltip: 'Notifikasi',
             style: IconButton.styleFrom(backgroundColor: Colors.white.withValues(alpha: .16)),
-            onPressed: () => context.push('/stok-perlu'),
+            onPressed: () async {
+              final beranda = context.findAncestorStateOfType<_HomeScreenState>();
+              await context.push('/notifikasi');
+              beranda?._muat();
+            },
             icon: const Icon(Icons.notifications_none_rounded, color: Colors.white),
           ),
         ),

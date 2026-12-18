@@ -3,6 +3,18 @@ import 'package:go_router/go_router.dart';
 
 import '../core/theme.dart';
 
+/// Sinyal "tab dibuka": layar tab memuat ulang datanya saat tab-nya dipilih lagi,
+/// supaya angka (stok, notifikasi, omzet) selalu terbaru setelah pindah-pindah tab.
+class SinyalTab extends ChangeNotifier {
+  int index = 0;
+  void buka(int i) {
+    index = i;
+    notifyListeners();
+  }
+}
+
+final sinyalTab = SinyalTab();
+
 /// Navigasi bawah melayang dengan tombol Scan AI di tengah.
 class NavShell extends StatelessWidget {
   const NavShell({super.key, required this.shell});
@@ -71,7 +83,10 @@ class NavShell extends StatelessWidget {
     final warna = aktif ? AppColors.navy : const Color(0xFF94A3B8);
     return Expanded(
       child: InkWell(
-        onTap: () => shell.goBranch(index, initialLocation: index == shell.currentIndex),
+        onTap: () {
+          shell.goBranch(index, initialLocation: index == shell.currentIndex);
+          sinyalTab.buka(index);
+        },
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
           Icon(icon, color: warna, size: 24),
           const SizedBox(height: 3),

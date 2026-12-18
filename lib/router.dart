@@ -6,11 +6,13 @@ import 'screens/barang_masuk/barang_masuk_screen.dart';
 import 'screens/detail_barang_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
+import 'screens/notifikasi_screen.dart';
 import 'screens/perjalanan/catat_penjualan_screen.dart';
 import 'screens/perjalanan/catat_sisa_screen.dart';
 import 'screens/perjalanan/detail_perjalanan_screen.dart';
 import 'screens/perjalanan/form_muatan_screen.dart';
 import 'screens/perjalanan/perjalanan_screen.dart';
+import 'screens/perjalanan/peta_rute_screen.dart';
 import 'screens/stok_screen.dart';
 import 'state/auth_provider.dart';
 import 'widgets/common.dart';
@@ -43,6 +45,7 @@ GoRouter buatRouter(AuthProvider auth) {
       GoRoute(path: '/scan', builder: (_, _) => const SegeraHadir(judul: 'Scan dokumen AI')),
       GoRoute(path: '/pj/:id', builder: (_, s) => DetailPerjalananScreen(id: int.parse(s.pathParameters['id']!))),
       GoRoute(path: '/pj/:id/muatan', builder: (_, s) => FormMuatanScreen(id: int.parse(s.pathParameters['id']!))),
+      GoRoute(path: '/pj/:id/peta', builder: (_, s) => PetaRuteScreen(perjalananId: int.parse(s.pathParameters['id']!))),
       GoRoute(path: '/pj/:id/sisa', builder: (_, s) => CatatSisaScreen(id: int.parse(s.pathParameters['id']!))),
       GoRoute(
         path: '/pj/:id/penjualan',
@@ -52,6 +55,7 @@ GoRouter buatRouter(AuthProvider auth) {
         ),
       ),
       GoRoute(path: '/barang/:id', builder: (_, s) => DetailBarangScreen(id: int.parse(s.pathParameters['id']!))),
+      GoRoute(path: '/notifikasi', builder: (_, _) => const NotifikasiScreen()),
       GoRoute(path: '/barang-masuk', builder: (_, _) => const BarangMasukScreen()),
     ],
   );

@@ -154,7 +154,14 @@ class _DetailPerjalananScreenState extends State<DetailPerjalananScreen> {
                     ],
                   ]),
                 ),
-              JudulBagian('Toko di rute ini'),
+              JudulBagian(
+                'Toko di rute ini',
+                aksi: TextButton.icon(
+                  onPressed: () => _ke('peta'),
+                  icon: const Icon(Icons.map_outlined, size: 18),
+                  label: const Text('Peta'),
+                ),
+              ),
               if (toko.isEmpty)
                 const KartuPutih(child: Text('Belum ada toko di rute ini.', style: TextStyle(color: AppColors.muted)))
               else
