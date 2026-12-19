@@ -356,21 +356,18 @@ class _CatatPenjualanScreenState extends State<CatatPenjualanScreen> {
                           ),
                         ]),
                       ),
-                      Row(children: [
-                        Checkbox(value: i.dicek, onChanged: (v) => setState(() => i.dicek = v ?? false)),
-                        Expanded(
-                          child: Text(
-                            i.perKg
-                                ? 'Dicek (X) · ${i.berat.length} bal · ${angka(i.totalBerat)} kg'
-                                : 'Sudah dicek (tanda X)',
-                            style: const TextStyle(fontSize: 13),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(0, 12, 8, 0),
+                        child: Row(children: [
+                          Expanded(
+                            child: Text(
+                              i.perKg ? '${i.berat.length} bal · ${angka(i.totalBerat)} kg' : '',
+                              style: const TextStyle(fontSize: 13, color: AppColors.muted),
+                            ),
                           ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: Text(rupiah(i.subtotal), style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
-                        ),
-                      ]),
+                          Text(rupiah(i.subtotal), style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
+                        ]),
+                      ),
                     ]),
                   ),
                 ),
