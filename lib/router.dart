@@ -13,9 +13,9 @@ import 'screens/perjalanan/detail_perjalanan_screen.dart';
 import 'screens/perjalanan/form_muatan_screen.dart';
 import 'screens/perjalanan/perjalanan_screen.dart';
 import 'screens/perjalanan/peta_rute_screen.dart';
+import 'screens/scan/scan_pilih_screen.dart';
 import 'screens/stok_screen.dart';
 import 'state/auth_provider.dart';
-import 'widgets/common.dart';
 import 'widgets/nav_shell.dart';
 
 GoRouter buatRouter(AuthProvider auth) {
@@ -42,7 +42,7 @@ GoRouter buatRouter(AuthProvider auth) {
       ),
       // Layar di luar navigasi bawah
       GoRoute(path: '/stok-perlu', builder: (_, _) => const StokScreen(awalFilter: 'perlu', denganKembali: true)),
-      GoRoute(path: '/scan', builder: (_, _) => const SegeraHadir(judul: 'Scan dokumen AI')),
+      GoRoute(path: '/scan', builder: (_, _) => const ScanPilihScreen()),
       GoRoute(path: '/pj/:id', builder: (_, s) => DetailPerjalananScreen(id: int.parse(s.pathParameters['id']!))),
       GoRoute(path: '/pj/:id/muatan', builder: (_, s) => FormMuatanScreen(id: int.parse(s.pathParameters['id']!))),
       GoRoute(path: '/pj/:id/peta', builder: (_, s) => PetaRuteScreen(perjalananId: int.parse(s.pathParameters['id']!))),
@@ -52,11 +52,15 @@ GoRouter buatRouter(AuthProvider auth) {
         builder: (_, s) => CatatPenjualanScreen(
           id: int.parse(s.pathParameters['id']!),
           tokoId: int.tryParse(s.uri.queryParameters['toko'] ?? ''),
+          autoScan: s.uri.queryParameters['scan'] == '1',
         ),
       ),
       GoRoute(path: '/barang/:id', builder: (_, s) => DetailBarangScreen(id: int.parse(s.pathParameters['id']!))),
       GoRoute(path: '/notifikasi', builder: (_, _) => const NotifikasiScreen()),
-      GoRoute(path: '/barang-masuk', builder: (_, _) => const BarangMasukScreen()),
+      GoRoute(
+        path: '/barang-masuk',
+        builder: (_, s) => BarangMasukScreen(autoScan: s.uri.queryParameters['scan'] == '1'),
+      ),
     ],
   );
 }

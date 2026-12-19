@@ -182,7 +182,12 @@ class _DetailBarangScreenState extends State<DetailBarangScreen> {
                   ),
                   if (b['ukuran'] != null) _Baris('Ukuran', '${b['ukuran']}'),
                   if (b['merek'] != null) _Baris('Merek', '${b['merek']}'),
-                  if (b['harga_jual'] != null) _Baris('Harga jual (patokan)', rupiah(toDouble(b['harga_jual']))),
+                  if (b['harga_jual'] != null)
+                    _Baris(
+                      b['harga_per_kg'] == true ? 'Harga jual per kg (patokan)' : 'Harga jual (patokan)',
+                      rupiah(toDouble(b['harga_jual'])),
+                    ),
+                  if (b['harga_per_kg'] == true) const _Baris('Cara jual', 'Per bal, ditimbang'),
                 ]),
               ),
               if (pemilik) ...[

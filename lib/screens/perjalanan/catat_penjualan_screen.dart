@@ -4,13 +4,15 @@ import '../../core/api.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../widgets/common.dart';
+import '../scan/scan_dokumen.dart';
 
 /// Catat penjualan satu nota (khusus pemilik) dari barang yang ada di mobil.
 /// Stok gudang tidak berubah di sini; yang dicek adalah sisa muatan di mobil.
 class CatatPenjualanScreen extends StatefulWidget {
-  const CatatPenjualanScreen({super.key, required this.id, this.tokoId});
+  const CatatPenjualanScreen({super.key, required this.id, this.tokoId, this.autoScan = false});
   final int id;
   final int? tokoId;
+  final bool autoScan;
 
   @override
   State<CatatPenjualanScreen> createState() => _CatatPenjualanScreenState();
@@ -19,19 +21,28 @@ class CatatPenjualanScreen extends StatefulWidget {
 class _Item {
   _Item(this.m, double harga)
       : jumlah = TextEditingController(),
-        harga = TextEditingController(text: harga > 0 ? angkaIsian(harga) : '');
+        harga = TextEditingController(text: harga > 0 ? angkaIsian(harga) : ''),
+        beratBaru = TextEditingController();
   final Map<String, dynamic> m;
   final TextEditingController jumlah;
   final TextEditingController harga;
+  final TextEditingController beratBaru; // isian berat satu bal (barang per kg)
+  final List<double> berat = []; // berat tiap bal, mis. [20.1, 20.5, 21.2]
   bool dicek = false;
 
   int get barangId => m['barang_id'] as int;
   double get diMobil => toDouble(m['di_mobil']);
-  double get subtotal => bacaAngka(jumlah.text) * bacaAngka(harga.text);
+
+  /// true: dijual per bal, harga per kg (PE, tambang 3-8 mm, polibag)
+  bool get perKg => m['harga_per_kg'] == true;
+  double get totalBerat => berat.fold(0, (t, b) => t + b);
+  double get banyak => perKg ? berat.length.toDouble() : bacaAngka(jumlah.text);
+  double get subtotal => (perKg ? totalBerat : bacaAngka(jumlah.text)) * bacaAngka(harga.text);
 
   void dispose() {
     jumlah.dispose();
     harga.dispose();
+    beratBaru.dispose();
   }
 }
 
@@ -48,7 +59,9 @@ class _CatatPenjualanScreenState extends State<CatatPenjualanScreen> {
   void initState() {
     super.initState();
     _tokoId = widget.tokoId;
-    _muat();
+    _muat().then((_) {
+      if (widget.autoScan && mounted) _scan();
+    });
   }
 
   @override
@@ -83,12 +96,18 @@ class _CatatPenjualanScreenState extends State<CatatPenjualanScreen> {
   double get _total => _item.fold(0, (t, i) => t + i.subtotal);
 
   Future<void> _tambah() async {
+    final m = await _pilihMuatan();
+    if (m == null) return;
+    setState(() => _item.add(_Item(m, toDouble(m['harga_jual']))));
+  }
+
+  Future<Map<String, dynamic>?> _pilihMuatan() async {
     final pilihan = _diMobil;
     if (pilihan.isEmpty) {
       tampilPesan(context, 'Semua barang di mobil sudah ada di nota ini.');
-      return;
+      return null;
     }
-    final m = await showModalBottomSheet<Map<String, dynamic>>(
+    return showModalBottomSheet<Map<String, dynamic>>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -116,15 +135,77 @@ class _CatatPenjualanScreenState extends State<CatatPenjualanScreen> {
         ]),
       ),
     );
-    if (m == null) return;
-    setState(() => _item.add(_Item(m, toDouble(m['harga_jual']))));
+  }
+
+  // ---------- Scan AI ----------
+  int? _aiScanId;
+  final List<Map<String, dynamic>> _belumDikenali = [];
+
+  Future<void> _scan() async {
+    final h = await scanDokumen(context, jenis: 'nota_penjualan', perjalananId: widget.id);
+    if (h == null || !mounted) return;
+    final hasil = h['hasil'] as Map<String, dynamic>;
+    final saran = h['saran'] as Map<String, dynamic>;
+    final muatan = ((_p?['muatan'] as List?) ?? []).cast<Map<String, dynamic>>();
+    var masuk = 0;
+    final belum = <Map<String, dynamic>>[];
+
+    setState(() {
+      _aiScanId = h['ai_scan_id'] as int;
+      final toko = saran['toko'] as Map<String, dynamic>?;
+      if (toko != null && _toko.any((t) => t['id'] == toko['id'])) _tokoId = toko['id'] as int;
+      if (hasil['metode_bayar'] == 'cash' || hasil['metode_bayar'] == 'tempo') _bayar = hasil['metode_bayar'] as String;
+
+      for (final i in (saran['items'] as List).cast<Map<String, dynamic>>()) {
+        final cocok = i['barang'] as Map<String, dynamic>?;
+        final m = cocok == null
+            ? null
+            : muatan.where((x) => x['barang_id'] == cocok['barang_id'] && toDouble(x['di_mobil']) > 0).firstOrNull;
+        if (m == null || _item.any((x) => x.barangId == m['barang_id'])) {
+          belum.add({...i, if (cocok != null) 'catatan': '${cocok['nama']} tidak ada di muatan mobil'});
+          continue;
+        }
+        final harga = (i['harga_satuan'] as num?)?.toDouble() ?? toDouble(m['harga_jual']);
+        final item = _Item(m, harga)
+          ..jumlah.text = i['jumlah'] == null ? '' : angkaIsian((i['jumlah'] as num).toDouble())
+          ..dicek = i['ada_tanda_x'] == true;
+        item.berat.addAll(((i['rincian_berat'] as List?) ?? []).map((b) => (b as num).toDouble()));
+        _item.add(item);
+        masuk++;
+      }
+      _belumDikenali
+        ..clear()
+        ..addAll(belum);
+    });
+
+    final namaToko = hasil['nama_pembeli'];
+    tampilPesan(
+      context,
+      saran['toko'] == null && namaToko != null
+          ? 'Terbaca $masuk barang. Toko "$namaToko" tidak dikenali, pilih manual.'
+          : 'Terbaca $masuk barang${belum.isEmpty ? '' : ', ${belum.length} perlu dicek'}. Periksa harga & jumlah.',
+    );
+  }
+
+  Future<void> _pilihUntuk(Map<String, dynamic> i) async {
+    final m = await _pilihMuatan();
+    if (m == null || !mounted) return;
+    final harga = (i['harga_satuan'] as num?)?.toDouble() ?? toDouble(m['harga_jual']);
+    setState(() {
+      _item.add(_Item(m, harga)
+        ..jumlah.text = i['jumlah'] == null ? '' : angkaIsian((i['jumlah'] as num).toDouble())
+        ..dicek = i['ada_tanda_x'] == true
+        ..berat.addAll(((i['rincian_berat'] as List?) ?? []).map((b) => (b as num).toDouble())));
+      _belumDikenali.remove(i);
+    });
+    ingatNamaBarang(i['nama_dokumen'] as String, m['barang_id'] as int);
   }
 
   String? _cek() {
     if (_item.isEmpty) return 'Tambahkan minimal satu barang.';
     for (final i in _item) {
-      final j = bacaAngka(i.jumlah.text);
-      if (j <= 0) return 'Isi jumlah ${i.m['nama']}.';
+      final j = i.banyak;
+      if (j <= 0) return i.perKg ? 'Isi berat tiap bal ${i.m['nama']}.' : 'Isi jumlah ${i.m['nama']}.';
       if (j > i.diMobil + 0.001) return '${i.m['nama']} melebihi barang di mobil (${angka(i.diMobil)}).';
       if (i.harga.text.trim().isEmpty) return 'Isi harga ${i.m['nama']}.';
     }
@@ -144,13 +225,15 @@ class _CatatPenjualanScreenState extends State<CatatPenjualanScreen> {
         'tanggal': DateTime.now().toIso8601String().substring(0, 10),
         'metode_bayar': _bayar,
         if (_catatan.text.trim().isNotEmpty) 'catatan': _catatan.text.trim(),
+        'ai_scan_id': ?_aiScanId,
         'items': [
           for (final i in _item)
             {
               'barang_id': i.barangId,
-              'jumlah': bacaAngka(i.jumlah.text),
+              'jumlah': i.banyak,
               'harga_satuan': bacaAngka(i.harga.text),
               'sudah_dicek': i.dicek,
+              if (i.perKg) 'rincian_berat': i.berat,
             },
         ],
       }) as Map<String, dynamic>;
@@ -175,9 +258,9 @@ class _CatatPenjualanScreenState extends State<CatatPenjualanScreen> {
           : ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 140), children: [
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-                onPressed: () => tampilPesan(context, 'Scan nota AI dibuat di tahap berikutnya'),
+                onPressed: _scan,
                 icon: const Icon(Icons.document_scanner_outlined),
-                label: const Text('Scan nota kuning (isi otomatis)'),
+                label: const Text('Scan nota penjualan (isi otomatis)'),
               ),
               const JudulBagian('Toko'),
               DropdownButtonFormField<int?>(
@@ -210,7 +293,13 @@ class _CatatPenjualanScreenState extends State<CatatPenjualanScreen> {
                 'Barang',
                 aksi: TextButton.icon(onPressed: _tambah, icon: const Icon(Icons.add_rounded), label: const Text('Tambah')),
               ),
-              if (_item.isEmpty)
+              if (_belumDikenali.isNotEmpty)
+                KartuBelumDikenali(
+                  items: _belumDikenali,
+                  onPilih: _pilihUntuk,
+                  onHapus: (i) => setState(() => _belumDikenali.remove(i)),
+                ),
+              if (_item.isEmpty && _belumDikenali.isEmpty)
                 const KartuPutih(
                   child: Text('Belum ada barang. Tekan "Tambah" lalu pilih dari muatan mobil.',
                       style: TextStyle(color: AppColors.muted)),
@@ -238,10 +327,11 @@ class _CatatPenjualanScreenState extends State<CatatPenjualanScreen> {
                         ),
                       ]),
                       const SizedBox(height: 10),
+                      if (i.perKg) _IsianBerat(item: i, onUbah: () => setState(() {})),
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
                         child: Row(children: [
-                          Expanded(
+                          if (!i.perKg) Expanded(
                             flex: 2,
                             child: TextField(
                               controller: i.jumlah,
@@ -250,21 +340,32 @@ class _CatatPenjualanScreenState extends State<CatatPenjualanScreen> {
                               decoration: InputDecoration(labelText: 'Jumlah', suffixText: i.m['satuan'] as String?, isDense: true),
                             ),
                           ),
-                          const SizedBox(width: 10),
+                          if (!i.perKg) const SizedBox(width: 10),
                           Expanded(
                             flex: 3,
                             child: TextField(
                               controller: i.harga,
                               keyboardType: const TextInputType.numberWithOptions(decimal: true),
                               onChanged: (_) => setState(() {}),
-                              decoration: const InputDecoration(labelText: 'Harga satuan', prefixText: 'Rp ', isDense: true),
+                              decoration: InputDecoration(
+                                labelText: i.perKg ? 'Harga per kg' : 'Harga satuan',
+                                prefixText: 'Rp ',
+                                isDense: true,
+                              ),
                             ),
                           ),
                         ]),
                       ),
                       Row(children: [
                         Checkbox(value: i.dicek, onChanged: (v) => setState(() => i.dicek = v ?? false)),
-                        const Expanded(child: Text('Sudah dicek (tanda X)', style: TextStyle(fontSize: 13))),
+                        Expanded(
+                          child: Text(
+                            i.perKg
+                                ? 'Dicek (X) · ${i.berat.length} bal · ${angka(i.totalBerat)} kg'
+                                : 'Sudah dicek (tanda X)',
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                        ),
                         Padding(
                           padding: const EdgeInsets.only(right: 8),
                           child: Text(rupiah(i.subtotal), style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
@@ -301,4 +402,58 @@ class _CatatPenjualanScreenState extends State<CatatPenjualanScreen> {
             ),
     );
   }
+}
+
+/// Isian berat per bal: ketik berat satu bal, tekan +, ulangi. Tiap berat jadi chip yang bisa dihapus.
+class _IsianBerat extends StatelessWidget {
+  const _IsianBerat({required this.item, required this.onUbah});
+  final _Item item;
+  final VoidCallback onUbah;
+
+  void _tambah(BuildContext context) {
+    final b = bacaAngka(item.beratBaru.text);
+    if (b <= 0) return;
+    if (item.berat.length + 1 > item.diMobil + 0.001) {
+      tampilPesan(context, 'Bal di mobil hanya ${angka(item.diMobil)}.', error: true);
+      return;
+    }
+    item.berat.add(b);
+    item.beratBaru.clear();
+    onUbah();
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(right: 8, bottom: 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Berat tiap bal (kg)', style: TextStyle(color: AppColors.muted, fontSize: 12.5)),
+          const SizedBox(height: 6),
+          if (item.berat.isNotEmpty)
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (var n = 0; n < item.berat.length; n++)
+                InputChip(
+                  label: Text(angka(item.berat[n])),
+                  visualDensity: VisualDensity.compact,
+                  onDeleted: () {
+                    item.berat.removeAt(n);
+                    onUbah();
+                  },
+                ),
+            ]),
+          const SizedBox(height: 6),
+          Row(children: [
+            Expanded(
+              child: TextField(
+                controller: item.beratBaru,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _tambah(context),
+                decoration: const InputDecoration(hintText: 'mis. 20,1', suffixText: 'kg', isDense: true),
+              ),
+            ),
+            const SizedBox(width: 8),
+            IconButton.filledTonal(onPressed: () => _tambah(context), icon: const Icon(Icons.add_rounded)),
+          ]),
+        ]),
+      );
 }

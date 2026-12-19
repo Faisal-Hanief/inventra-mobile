@@ -57,6 +57,10 @@ class Api {
 
   Future<dynamic> delete(String path) => _kirim(() => _dio.delete(path));
 
+  /// Unggah file (multipart) dengan batas waktu lebih panjang, mis. untuk Scan AI.
+  Future<dynamic> upload(String path, FormData data, {Duration batas = const Duration(seconds: 120)}) =>
+      _kirim(() => _dio.post(path, data: data, options: Options(sendTimeout: batas, receiveTimeout: batas)));
+
   /// Mengembalikan isi "data" dari respons { success, message, data }.
   Future<dynamic> _kirim(Future<Response> Function() kirim) async {
     try {
@@ -70,6 +74,9 @@ class Api {
           status: e.response?.statusCode,
           errors: body['errors'] is Map<String, dynamic> ? body['errors'] as Map<String, dynamic> : null,
         );
+      }
+      if (e.type == DioExceptionType.receiveTimeout || e.type == DioExceptionType.sendTimeout) {
+        throw ApiException('Server terlalu lama menjawab. Coba lagi.');
       }
       if (e.type == DioExceptionType.connectionTimeout || e.type == DioExceptionType.connectionError) {
         throw ApiException('Tidak bisa terhubung ke server. Cek alamat server dan jaringan.');

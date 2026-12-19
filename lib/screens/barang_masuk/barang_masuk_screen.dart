@@ -12,11 +12,13 @@ import '../../core/theme.dart';
 import '../../state/auth_provider.dart';
 import '../../widgets/common.dart';
 import '../../widgets/pilih_barang.dart';
+import '../scan/scan_dokumen.dart';
 
 /// Catat barang masuk dari distributor: jumlah di surat jalan vs jumlah diterima,
 /// plus foto dokumentasi (surat jalan, tanda terima ekspedisi, barang).
 class BarangMasukScreen extends StatefulWidget {
-  const BarangMasukScreen({super.key});
+  const BarangMasukScreen({super.key, this.autoScan = false});
+  final bool autoScan;
 
   @override
   State<BarangMasukScreen> createState() => _BarangMasukScreenState();
@@ -25,17 +27,22 @@ class BarangMasukScreen extends StatefulWidget {
 class _Item {
   _Item(this.b)
       : dokumen = TextEditingController(),
-        diterima = TextEditingController();
+        diterima = TextEditingController(),
+        berat = TextEditingController();
   final Map<String, dynamic> b;
   final TextEditingController dokumen;
   final TextEditingController diterima;
+  final TextEditingController berat; // total kg di surat jalan (barang per bal, info saja)
   bool diterimaDiubah = false;
+
+  bool get perKg => b['harga_per_kg'] == true;
 
   double get selisih => bacaAngka(dokumen.text) - bacaAngka(diterima.text);
 
   void dispose() {
     dokumen.dispose();
     diterima.dispose();
+    berat.dispose();
   }
 }
 
@@ -72,6 +79,7 @@ class _BarangMasukScreenState extends State<BarangMasukScreen> {
   void initState() {
     super.initState();
     _muatDistributor();
+    if (widget.autoScan) WidgetsBinding.instance.addPostFrameCallback((_) => _scan());
   }
 
   @override
@@ -139,15 +147,94 @@ class _BarangMasukScreenState extends State<BarangMasukScreen> {
     if (t != null) setState(() => _tanggal = t);
   }
 
-  Future<void> _tambahBarang() async {
-    final b = await pilihBarang(context, sembunyikan: _item.map((i) => i.b['id'] as int).toSet());
-    if (b == null) return;
+  _Item _buatItem(Map<String, dynamic> b, {double? jumlah}) {
     final item = _Item(b);
     // Jumlah diterima mengikuti jumlah dokumen, kecuali petugas mengubahnya sendiri
     item.dokumen.addListener(() {
       if (!item.diterimaDiubah) item.diterima.text = item.dokumen.text;
     });
-    setState(() => _item.add(item));
+    if (jumlah != null) item.dokumen.text = angkaIsian(jumlah);
+    return item;
+  }
+
+  Future<void> _tambahBarang() async {
+    final b = await pilihBarang(context, sembunyikan: _item.map((i) => i.b['id'] as int).toSet());
+    if (b == null) return;
+    setState(() => _item.add(_buatItem(b)));
+  }
+
+  // ---------- Scan AI ----------
+  int? _aiScanId;
+  final List<Map<String, dynamic>> _belumDikenali = [];
+
+  Future<void> _scan() async {
+    final h = await scanDokumen(context, jenis: 'surat_jalan', distributorId: _distributorId);
+    if (h == null || !mounted) return;
+    final hasil = h['hasil'] as Map<String, dynamic>;
+    final saran = h['saran'] as Map<String, dynamic>;
+
+    // Ambil data lengkap barang yang cocok (untuk stok & satuan)
+    final baru = <_Item>[];
+    final belum = <Map<String, dynamic>>[];
+    for (final i in (saran['items'] as List).cast<Map<String, dynamic>>()) {
+      final cocok = i['barang'] as Map<String, dynamic>?;
+      if (cocok == null) {
+        belum.add(i);
+        continue;
+      }
+      if (_item.any((x) => x.b['id'] == cocok['barang_id']) || baru.any((x) => x.b['id'] == cocok['barang_id'])) continue;
+      try {
+        final b = await Api.instance.get('/barang/${cocok['barang_id']}') as Map<String, dynamic>;
+        // Barang per bal: stok dihitung dari jumlah bal (kolom BANYAK), kg hanya info
+        final perKg = b['harga_per_kg'] == true;
+        final item = _buatItem(b, jumlah: (((perKg ? i['jumlah_kemasan'] : null) ?? i['jumlah']) as num?)?.toDouble());
+        if (perKg && i['berat_kg'] != null) item.berat.text = angkaIsian((i['berat_kg'] as num).toDouble());
+        baru.add(item);
+      } on ApiException {
+        belum.add(i);
+      }
+    }
+    if (!mounted) return;
+
+    void isiJikaKosong(TextEditingController c, Object? v) {
+      if (c.text.trim().isEmpty && v != null && '$v'.trim().isNotEmpty) c.text = '$v'.trim();
+    }
+
+    setState(() {
+      _aiScanId = h['ai_scan_id'] as int;
+      final d = saran['distributor'] as Map<String, dynamic>?;
+      if (d != null) _distributorId = d['id'] as int;
+      isiJikaKosong(_noDokumen, hasil['no_surat_jalan']);
+      isiJikaKosong(_asal, hasil['kota_asal']);
+      isiJikaKosong(_pengantar, hasil['nama_pengantar']);
+      isiJikaKosong(_noKendaraan, hasil['no_kendaraan']);
+      isiJikaKosong(_ekspedisi, hasil['nama_ekspedisi']);
+      final tgl = DateTime.tryParse('${hasil['tanggal']}');
+      if (tgl != null && !tgl.isAfter(DateTime.now())) _tanggal = tgl;
+      _item.addAll(baru);
+      _belumDikenali
+        ..clear()
+        ..addAll(belum);
+    });
+
+    final namaDist = hasil['nama_distributor'];
+    tampilPesan(
+      context,
+      saran['distributor'] == null && namaDist != null
+          ? 'Terbaca ${baru.length} barang. Distributor "$namaDist" belum terdaftar: pilih atau tekan +.'
+          : 'Terbaca ${baru.length} barang${belum.isEmpty ? '' : ', ${belum.length} belum dikenali'}. Periksa sebelum menyimpan.',
+    );
+  }
+
+  Future<void> _pilihUntuk(Map<String, dynamic> i) async {
+    final b = await pilihBarang(context, sembunyikan: _item.map((x) => x.b['id'] as int).toSet());
+    if (b == null || !mounted) return;
+    setState(() {
+      _item.add(_buatItem(b, jumlah: (i['jumlah'] as num?)?.toDouble()));
+      _belumDikenali.remove(i);
+    });
+    // Ingat nama ini supaya scan berikutnya langsung dikenali
+    ingatNamaBarang(i['nama_dokumen'] as String, b['id'] as int, distributorId: _distributorId);
   }
 
   Future<void> _ambilFoto(ImageSource sumber) async {
@@ -202,11 +289,13 @@ class _BarangMasukScreenState extends State<BarangMasukScreen> {
       isi('no_tanda_terima', _noTandaTerima.text);
       isi('nama_penerima', _penerima.text);
       isi('catatan', _catatan.text);
+      isi('ai_scan_id', _aiScanId?.toString());
       for (var n = 0; n < _item.length; n++) {
         final i = _item[n];
         isi('items[$n][barang_id]', '${i.b['id']}');
         isi('items[$n][jumlah_dokumen]', '${bacaAngka(i.dokumen.text)}');
         isi('items[$n][jumlah_diterima]', '${bacaAngka(i.diterima.text)}');
+        if (i.perKg && i.berat.text.trim().isNotEmpty) isi('items[$n][berat_kg]', '${bacaAngka(i.berat.text)}');
       }
       for (var n = 0; n < _foto.length; n++) {
         fd.files.add(MapEntry('foto[$n]', await MultipartFile.fromFile(_foto[n].file.path, filename: _foto[n].file.name)));
@@ -235,7 +324,7 @@ class _BarangMasukScreenState extends State<BarangMasukScreen> {
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 140), children: [
         OutlinedButton.icon(
           style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-          onPressed: () => tampilPesan(context, 'Scan surat jalan AI dibuat di tahap berikutnya'),
+          onPressed: _scan,
           icon: const Icon(Icons.document_scanner_outlined),
           label: const Text('Scan surat jalan (isi otomatis)'),
         ),
@@ -327,7 +416,13 @@ class _BarangMasukScreenState extends State<BarangMasukScreen> {
           'Barang diterima',
           aksi: TextButton.icon(onPressed: _tambahBarang, icon: const Icon(Icons.add_rounded), label: const Text('Tambah')),
         ),
-        if (_item.isEmpty)
+        if (_belumDikenali.isNotEmpty)
+          KartuBelumDikenali(
+            items: _belumDikenali,
+            onPilih: _pilihUntuk,
+            onHapus: (i) => setState(() => _belumDikenali.remove(i)),
+          ),
+        if (_item.isEmpty && _belumDikenali.isEmpty)
           const KartuPutih(
             child: Text('Belum ada barang. Tekan "Tambah", lalu cari atau scan QR barang.',
                 style: TextStyle(color: AppColors.muted)),
@@ -384,6 +479,20 @@ class _BarangMasukScreenState extends State<BarangMasukScreen> {
                     ),
                   ]),
                 ),
+                if (i.perKg)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 10, 8, 0),
+                    child: TextField(
+                      controller: i.berat,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(
+                        labelText: 'Total berat (info)',
+                        suffixText: 'kg',
+                        helperText: 'Stok dihitung per bal; berat dicatat saat dijual',
+                        isDense: true,
+                      ),
+                    ),
+                  ),
               ]),
             ),
           ),

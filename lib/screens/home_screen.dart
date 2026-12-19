@@ -460,7 +460,7 @@ class _AksiCepat extends StatelessWidget {
             ('Penjualan', Icons.receipt_long_outlined, const Color(0xFFFEF3C7), '/perjalanan'),
           ]
         : [
-            ('Scan surat jalan', Icons.document_scanner_outlined, null, '/scan'),
+            ('Scan surat jalan', Icons.document_scanner_outlined, null, '/barang-masuk?scan=1'),
             ('Barang masuk', Icons.download_rounded, const Color(0xFFE0F2FE), '/barang-masuk'),
             ('Muat barang', Icons.inventory_2_outlined, const Color(0xFFEDE9FE), '/perjalanan'),
             ('Catat sisa', Icons.undo_rounded, const Color(0xFFDCFCE7), '/perjalanan'),
