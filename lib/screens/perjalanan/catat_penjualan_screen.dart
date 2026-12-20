@@ -252,8 +252,8 @@ class _CatatPenjualanScreenState extends State<CatatPenjualanScreen> {
         ],
       }) as Map<String, dynamic>;
       if (!mounted) return;
-      tampilPesan(context, 'Nota ${hasil['no_penjualan']} tersimpan · ${rupiah(toDouble(hasil['total']))}');
-      Navigator.of(context).pop();
+      // Kembalikan nota yang baru disimpan agar layar sebelumnya bisa menawarkan "Bagikan".
+      Navigator.of(context).pop(hasil);
     } on ApiException catch (e) {
       final rinci = e.errors?.values.expand((v) => v is List ? v : [v]).join('\n');
       if (mounted) tampilPesan(context, rinci?.isNotEmpty == true ? rinci! : e.message, error: true);

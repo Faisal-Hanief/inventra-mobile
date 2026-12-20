@@ -61,6 +61,19 @@ class Api {
   Future<dynamic> upload(String path, FormData data, {Duration batas = const Duration(seconds: 120)}) =>
       _kirim(() => _dio.post(path, data: data, options: Options(sendTimeout: batas, receiveTimeout: batas)));
 
+  /// Unduh file (mis. PDF nota) sebagai bytes.
+  Future<List<int>> unduh(String path) async {
+    try {
+      final res = await _dio.get<List<int>>(path,
+          options: Options(responseType: ResponseType.bytes, headers: {'Accept': 'application/pdf'}));
+      return res.data ?? [];
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 403) throw ApiException('Fitur ini hanya untuk pemilik.', status: 403);
+      if (e.response?.statusCode == 404) throw ApiException('Nota tidak ditemukan.', status: 404);
+      throw ApiException('Nota gagal diunduh. Cek koneksi ke server.', status: e.response?.statusCode);
+    }
+  }
+
   /// Mengembalikan isi "data" dari respons { success, message, data }.
   Future<dynamic> _kirim(Future<Response> Function() kirim) async {
     try {

@@ -6,6 +6,7 @@ import '../../core/api.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../state/auth_provider.dart';
+import '../../widgets/bagikan_nota.dart';
 import '../../widgets/common.dart';
 
 /// Detail satu perjalanan: muatan, toko di rute, dan tombol sesuai status.
@@ -19,6 +20,7 @@ class DetailPerjalananScreen extends StatefulWidget {
 
 class _DetailPerjalananScreenState extends State<DetailPerjalananScreen> {
   Map<String, dynamic>? _p;
+  List<Map<String, dynamic>> _nota = [];
   String? _error;
   bool _proses = false;
 
@@ -30,10 +32,15 @@ class _DetailPerjalananScreenState extends State<DetailPerjalananScreen> {
 
   Future<void> _muat() async {
     try {
+      final pemilik = context.read<AuthProvider>().user!.isPemilik;
       final data = await Api.instance.get('/perjalanan/${widget.id}') as Map<String, dynamic>;
+      final nota = pemilik
+          ? (await Api.instance.get('/perjalanan/${widget.id}/penjualan') as List).cast<Map<String, dynamic>>()
+          : <Map<String, dynamic>>[];
       if (!mounted) return;
       setState(() {
         _p = data;
+        _nota = nota;
         _error = null;
       });
     } on ApiException catch (e) {
@@ -42,8 +49,21 @@ class _DetailPerjalananScreenState extends State<DetailPerjalananScreen> {
   }
 
   Future<void> _ke(String sub) async {
-    await context.push('/pj/${widget.id}/$sub');
+    final hasil = await context.push('/pj/${widget.id}/$sub');
     _muat();
+    // Baru saja mencatat penjualan: tawarkan kirim nota ke toko.
+    if (hasil is Map && hasil['id'] != null && mounted) {
+      final no = hasil['no_penjualan'].toString();
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 8),
+        content: Text('Nota $no tersimpan · ${rupiah(toDouble(hasil['total']))}'),
+        action: SnackBarAction(
+          label: 'Bagikan',
+          onPressed: () => bagikanNota(context, id: hasil['id'] as int, noNota: no),
+        ),
+      ));
+    }
   }
 
   Future<void> _berangkat() async {
@@ -192,6 +212,18 @@ class _DetailPerjalananScreenState extends State<DetailPerjalananScreen> {
                     ],
                   ]),
                 ),
+              if (user.isPemilik && _nota.isNotEmpty) ...[
+                const JudulBagian('Nota penjualan'),
+                KartuPutih(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Column(children: [
+                    for (var i = 0; i < _nota.length; i++) ...[
+                      if (i > 0) const Divider(height: 1, indent: 18, endIndent: 18),
+                      _BarisNota(n: _nota[i]),
+                    ],
+                  ]),
+                ),
+              ],
             ]),
           ),
         ]),
@@ -286,6 +318,33 @@ class _BarisMuatan extends StatelessWidget {
         Text('${angka(toDouble(m['jumlah_muat']))} $sat',
             style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
       ]),
+    );
+  }
+}
+
+/// Satu nota di detail perjalanan, dengan tombol bagikan PDF.
+class _BarisNota extends StatelessWidget {
+  const _BarisNota({required this.n});
+  final Map<String, dynamic> n;
+
+  @override
+  Widget build(BuildContext context) {
+    final tempo = n['metode_bayar'] == 'tempo';
+    final toko = (n['customer'] as Map<String, dynamic>?)?['nama_toko'] as String?;
+    final no = n['no_penjualan'].toString();
+    return ListTile(
+      leading: CircleAvatar(
+        backgroundColor: tempo ? AppColors.habisBg : AppColors.amanBg,
+        foregroundColor: tempo ? AppColors.habis : AppColors.aman,
+        child: const Icon(Icons.receipt_long_rounded, size: 20),
+      ),
+      title: Text(toko ?? 'Toko tidak tercatat', style: const TextStyle(fontWeight: FontWeight.w700)),
+      subtitle: Text('$no · ${tempo ? 'Tempo' : 'Cash'} · ${rupiah(toDouble(n['total']))}'),
+      trailing: IconButton(
+        tooltip: 'Bagikan nota',
+        icon: const Icon(Icons.share_rounded, color: AppColors.blue),
+        onPressed: () => bagikanNota(context, id: n['id'] as int, noNota: no, toko: toko),
+      ),
     );
   }
 }
