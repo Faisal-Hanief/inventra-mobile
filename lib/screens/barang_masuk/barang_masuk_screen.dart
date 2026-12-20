@@ -166,6 +166,10 @@ class _BarangMasukScreenState extends State<BarangMasukScreen> {
   // ---------- Scan AI ----------
   int? _aiScanId;
   final List<Map<String, dynamic>> _belumDikenali = [];
+  String? _judulAI;
+  List<String> _diisiAI = [];
+  List<String> _peringatanAI = [];
+  bool _ekspedisiTerbuka = false;
 
   Future<void> _scan() async {
     final h = await scanDokumen(context, jenis: 'surat_jalan', distributorId: _distributorId);
@@ -176,6 +180,7 @@ class _BarangMasukScreenState extends State<BarangMasukScreen> {
     // Ambil data lengkap barang yang cocok (untuk stok & satuan)
     final baru = <_Item>[];
     final belum = <Map<String, dynamic>>[];
+    final peringatan = <String>[];
     for (final i in (saran['items'] as List).cast<Map<String, dynamic>>()) {
       final cocok = i['barang'] as Map<String, dynamic>?;
       if (cocok == null) {
@@ -187,7 +192,12 @@ class _BarangMasukScreenState extends State<BarangMasukScreen> {
         final b = await Api.instance.get('/barang/${cocok['barang_id']}') as Map<String, dynamic>;
         // Barang per bal: stok dihitung dari jumlah bal (kolom BANYAK), kg hanya info
         final perKg = b['harga_per_kg'] == true;
-        final item = _buatItem(b, jumlah: (((perKg ? i['jumlah_kemasan'] : null) ?? i['jumlah']) as num?)?.toDouble());
+        final jml = (((perKg ? i['jumlah_kemasan'] : null) ?? i['jumlah']) as num?)?.toDouble();
+        final item = _buatItem(b, jumlah: jml);
+        if (jml == null) {
+          final kemasan = i['jumlah_kemasan'] == null ? '' : ' (dokumen: ${angka(toDouble(i['jumlah_kemasan']))} kemasan)';
+          peringatan.add('Jumlah ${b['nama']} tidak tertulis dalam ${b['satuan'] ?? 'satuan stok'}$kemasan. Isi manual.');
+        }
         if (perKg && i['berat_kg'] != null) item.berat.text = angkaIsian((i['berat_kg'] as num).toDouble());
         baru.add(item);
       } on ApiException {
@@ -196,34 +206,61 @@ class _BarangMasukScreenState extends State<BarangMasukScreen> {
     }
     if (!mounted) return;
 
-    void isiJikaKosong(TextEditingController c, Object? v) {
-      if (c.text.trim().isEmpty && v != null && '$v'.trim().isNotEmpty) c.text = '$v'.trim();
+    final diisi = <String>[];
+    void isiAI(TextEditingController c, Object? v, String label) {
+      if (c.text.trim().isEmpty && v != null && '$v'.trim().isNotEmpty) {
+        c.text = '$v'.trim();
+        diisi.add(label);
+      }
+    }
+
+    final ekspedisi = hasil['jenis_dokumen'] == 'tanda_terima_ekspedisi';
+    final namaDist = hasil['nama_distributor'];
+    final d = saran['distributor'] as Map<String, dynamic>?;
+    if (d == null && namaDist != null) {
+      peringatan.insert(0, 'Pengirim "$namaDist" tidak dikenali. Pilih distributor atau tekan +.');
+    } else if (d != null && (d['yakin'] as num) < 80) {
+      peringatan.insert(0, 'Pengirim tertulis "$namaDist", disarankan ${d['nama']}. Pastikan benar.');
+    }
+
+    // Tanggal hanya dipakai bila masuk akal (60 hari terakhir s.d. hari ini)
+    final tgl = DateTime.tryParse('${hasil['tanggal']}');
+    final batasAwal = DateTime.now().subtract(const Duration(days: 60));
+    final tglWajar = tgl != null && !tgl.isAfter(DateTime.now()) && tgl.isAfter(batasAwal);
+    if (tgl != null && !tglWajar) {
+      peringatan.add('Tanggal terbaca ${tanggalSingkat(tgl.toIso8601String())}, tidak wajar. Tanggal terima tidak diubah.');
+    }
+    if (baru.isEmpty && belum.isEmpty) peringatan.add('Tidak ada barang yang terbaca. Tambahkan barang manual.');
+    if ((hasil['catatan_pembacaan'] as String?)?.trim().isNotEmpty == true) {
+      peringatan.add('Catatan AI: ${hasil['catatan_pembacaan']}');
     }
 
     setState(() {
       _aiScanId = h['ai_scan_id'] as int;
-      final d = saran['distributor'] as Map<String, dynamic>?;
-      if (d != null) _distributorId = d['id'] as int;
-      isiJikaKosong(_noDokumen, hasil['no_surat_jalan']);
-      isiJikaKosong(_asal, hasil['kota_asal']);
-      isiJikaKosong(_pengantar, hasil['nama_pengantar']);
-      isiJikaKosong(_noKendaraan, hasil['no_kendaraan']);
-      isiJikaKosong(_ekspedisi, hasil['nama_ekspedisi']);
-      final tgl = DateTime.tryParse('${hasil['tanggal']}');
-      if (tgl != null && !tgl.isAfter(DateTime.now())) _tanggal = tgl;
+      if (d != null) {
+        _distributorId = d['id'] as int;
+        diisi.add('distributor');
+      }
+      isiAI(_noDokumen, hasil['no_surat_jalan'], 'no. surat jalan');
+      isiAI(_asal, hasil['kota_asal'], 'asal');
+      isiAI(_pengantar, hasil['nama_pengantar'], 'pengantar');
+      isiAI(_ekspedisi, hasil['nama_ekspedisi'], 'ekspedisi');
+      isiAI(_noTandaTerima, hasil['no_tanda_terima'], 'no. tanda terima');
+      isiAI(_noKendaraan, hasil['no_kendaraan'], 'no. kendaraan');
+      if (tglWajar) {
+        _tanggal = tgl;
+        diisi.add('tanggal');
+      }
+      if (baru.isNotEmpty) diisi.add('${baru.length} barang');
+      _ekspedisiTerbuka = ekspedisi || _ekspedisi.text.isNotEmpty || _noTandaTerima.text.isNotEmpty;
       _item.addAll(baru);
       _belumDikenali
         ..clear()
         ..addAll(belum);
+      _judulAI = ekspedisi ? 'Terbaca: tanda terima ekspedisi' : 'Terbaca: surat jalan distributor';
+      _diisiAI = diisi;
+      _peringatanAI = peringatan;
     });
-
-    final namaDist = hasil['nama_distributor'];
-    tampilPesan(
-      context,
-      saran['distributor'] == null && namaDist != null
-          ? 'Terbaca ${baru.length} barang. Distributor "$namaDist" belum terdaftar: pilih atau tekan +.'
-          : 'Terbaca ${baru.length} barang${belum.isEmpty ? '' : ', ${belum.length} belum dikenali'}. Periksa sebelum menyimpan.',
-    );
   }
 
   Future<void> _pilihUntuk(Map<String, dynamic> i) async {
@@ -328,6 +365,13 @@ class _BarangMasukScreenState extends State<BarangMasukScreen> {
           icon: const Icon(Icons.document_scanner_outlined),
           label: const Text('Scan surat jalan (isi otomatis)'),
         ),
+        if (_judulAI != null)
+          KartuHasilAI(
+            judul: _judulAI!,
+            diisi: _diisiAI,
+            peringatan: _peringatanAI,
+            onTutup: () => setState(() => _judulAI = null),
+          ),
         const JudulBagian('Dokumen'),
         Container(
           margin: const EdgeInsets.only(bottom: 12),
@@ -397,6 +441,8 @@ class _BarangMasukScreenState extends State<BarangMasukScreen> {
         Theme(
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
+            key: ValueKey(_ekspedisiTerbuka),
+            initiallyExpanded: _ekspedisiTerbuka,
             tilePadding: const EdgeInsets.symmetric(horizontal: 4),
             title: const Text('Dikirim lewat ekspedisi?', style: TextStyle(fontWeight: FontWeight.w700)),
             subtitle: const Text('Isi jika barang dikirim jasa ekspedisi', style: TextStyle(color: AppColors.muted)),

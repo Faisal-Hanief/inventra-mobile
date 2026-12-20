@@ -48,7 +48,7 @@ Future<Map<String, dynamic>?> scanDokumen(
 
   final XFile? foto;
   try {
-    foto = await ImagePicker().pickImage(source: sumber, maxWidth: 2000, imageQuality: 85);
+    foto = await ImagePicker().pickImage(source: sumber, maxWidth: 1600, imageQuality: 80);
   } on PlatformException {
     if (context.mounted) {
       tampilPesan(context, 'Kamera belum diizinkan. Buka Scan QR sekali lalu izinkan kamera, atau pilih dari galeri.',
@@ -136,6 +136,53 @@ class KartuBelumDikenali extends StatelessWidget {
                   icon: const Icon(Icons.close_rounded, size: 18, color: AppColors.muted),
                 ),
             ]),
+        ]),
+      );
+}
+
+/// Ringkasan hasil Scan AI di atas form: kolom yang diisi AI + peringatan yang perlu dicek.
+class KartuHasilAI extends StatelessWidget {
+  const KartuHasilAI({super.key, required this.judul, required this.diisi, required this.peringatan, required this.onTutup});
+  final String judul;
+  final List<String> diisi;
+  final List<String> peringatan;
+  final VoidCallback onTutup;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(top: 12),
+        padding: const EdgeInsets.fromLTRB(16, 12, 6, 14),
+        decoration: BoxDecoration(
+          color: const Color(0xFFEFF6FF),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFBFDBFE)),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.auto_awesome_rounded, color: AppColors.blue, size: 20),
+            const SizedBox(width: 8),
+            Expanded(child: Text(judul, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy))),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              onPressed: onTutup,
+              icon: const Icon(Icons.close_rounded, size: 18, color: AppColors.muted),
+            ),
+          ]),
+          if (diisi.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(right: 10, top: 2),
+              child: Text('Diisi AI: ${diisi.join(', ')}. Periksa sebelum menyimpan.',
+                  style: const TextStyle(fontSize: 13, color: AppColors.navy)),
+            ),
+          for (final w in peringatan)
+            Padding(
+              padding: const EdgeInsets.only(top: 8, right: 10),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Icon(Icons.warning_amber_rounded, size: 18, color: AppColors.menipis),
+                const SizedBox(width: 6),
+                Expanded(child: Text(w, style: const TextStyle(fontSize: 13, color: AppColors.menipis))),
+              ]),
+            ),
         ]),
       );
 }

@@ -140,6 +140,9 @@ class _CatatPenjualanScreenState extends State<CatatPenjualanScreen> {
   // ---------- Scan AI ----------
   int? _aiScanId;
   final List<Map<String, dynamic>> _belumDikenali = [];
+  bool _panelAI = false;
+  List<String> _diisiAI = [];
+  List<String> _peringatanAI = [];
 
   Future<void> _scan() async {
     final h = await scanDokumen(context, jenis: 'nota_penjualan', perjalananId: widget.id);
@@ -179,12 +182,23 @@ class _CatatPenjualanScreenState extends State<CatatPenjualanScreen> {
     });
 
     final namaToko = hasil['nama_pembeli'];
-    tampilPesan(
-      context,
-      saran['toko'] == null && namaToko != null
-          ? 'Terbaca $masuk barang. Toko "$namaToko" tidak dikenali, pilih manual.'
-          : 'Terbaca $masuk barang${belum.isEmpty ? '' : ', ${belum.length} perlu dicek'}. Periksa harga & jumlah.',
-    );
+    final toko = saran['toko'] as Map<String, dynamic>?;
+    final peringatan = <String>[
+      if (toko == null && namaToko != null) 'Toko "$namaToko" tidak dikenali di rute ini. Pilih manual.',
+      if (toko != null && (toko['yakin'] as num) < 80) 'Tertulis "$namaToko", disarankan ${toko['nama']}. Pastikan benar.',
+      if (hasil['metode_bayar'] == null) 'Cara bayar tidak tertulis. Pilih cash atau tempo.',
+      if (masuk == 0 && belum.isEmpty) 'Tidak ada barang yang terbaca. Tambahkan manual.',
+      if ((hasil['catatan_pembacaan'] as String?)?.trim().isNotEmpty == true) 'Catatan AI: ${hasil['catatan_pembacaan']}',
+    ];
+    setState(() {
+      _panelAI = true;
+      _diisiAI = [
+        if (toko != null) 'toko',
+        if (hasil['metode_bayar'] != null) 'cara bayar',
+        if (masuk > 0) '$masuk barang (jumlah, harga, berat)',
+      ];
+      _peringatanAI = peringatan;
+    });
   }
 
   Future<void> _pilihUntuk(Map<String, dynamic> i) async {
@@ -262,6 +276,13 @@ class _CatatPenjualanScreenState extends State<CatatPenjualanScreen> {
                 icon: const Icon(Icons.document_scanner_outlined),
                 label: const Text('Scan nota penjualan (isi otomatis)'),
               ),
+              if (_panelAI)
+                KartuHasilAI(
+                  judul: 'Terbaca: nota penjualan',
+                  diisi: _diisiAI,
+                  peringatan: _peringatanAI,
+                  onTutup: () => setState(() => _panelAI = false),
+                ),
               const JudulBagian('Toko'),
               DropdownButtonFormField<int?>(
                 initialValue: _tokoId,
