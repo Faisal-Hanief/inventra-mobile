@@ -74,6 +74,9 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Column(children: [
             Expanded(
               child: Center(
+                // Mengecil otomatis saat keyboard muncul agar tidak overflow di layar pendek.
+                child: FittedBox(
+                fit: BoxFit.scaleDown,
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Container(
                     width: 88,
@@ -92,6 +95,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(height: 6),
                   const Text('Stok gudang dan canvas Mega Buwana', style: TextStyle(color: Color(0xFFDBEAFE), fontSize: 15)),
                 ]),
+                ),
               ),
             ),
             Container(

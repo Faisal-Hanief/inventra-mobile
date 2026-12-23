@@ -65,6 +65,8 @@ class _HomeScreenState extends State<HomeScreen> {
       child: ListView(
         padding: const EdgeInsets.only(bottom: 120),
         children: [
+          // Header dan kartu dibungkus satu Column agar bagian kartu yang naik ke area header tetap bisa diketuk.
+          Column(children: [
           GradientHeader(
             paddingBawah: 104,
             child: _Header(user: user, notif: notif),
@@ -89,6 +91,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           : _BerandaGudang(data: _data!),
             ),
           ),
+          ]),
         ],
       ),
     );
